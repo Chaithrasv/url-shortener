@@ -1,49 +1,38 @@
-from flask import Flask, redirect, request, jsonify
-import string, random
-from urllib.parse import urlparse
+from flask import Flask
+import socket
+import os
 
 app = Flask(__name__)
 
-url_store = {}
+VERSION = os.getenv("APP_VERSION", "1.0.0")
 
-def generate_code():
-    return ''.join(random.choices(string.ascii_letters + string.digits, k=6))
 
-def is_valid_url(url):
-    parsed = urlparse(url)
-    return all([parsed.scheme, parsed.netloc])
-
-@app.route('/')
+@app.route("/")
 def home():
-    return jsonify({"message": "URL Shortener is running!", "status": "healthy"})
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>DevOps Demo</title>
+    </head>
+    <body>
+        <h1>DevOps CI/CD Demo</h1>
+        <hr>
+        <h3>Application Status : Running</h3>
+        <p><b>Version :</b> {VERSION}</p>
+        <p><b>Hostname :</b> {socket.gethostname()}</p>
+    </body>
+    </html>
+    """
 
-@app.route('/shorten', methods=['POST'])
-def shorten():
-    data = request.get_json(silent=True)
-    if not data or 'url' not in data:
-        return jsonify({"error": "No URL provided"}), 400
 
-    original_url = data['url']
-    if not is_valid_url(original_url):
-        return jsonify({"error": "Invalid URL"}), 400
-
-    code = generate_code()
-    url_store[code] = original_url
-    return jsonify({
-        "short_url": f"http://localhost:5000/{code}",
-        "code": code
-    }), 201
-
-@app.route('/<code>')
-def redirect_url(code):
-    original = url_store.get(code)
-    if not original:
-        return jsonify({"error": "URL not found"}), 404
-    return redirect(original)
-
-@app.route('/health')
+@app.route("/health")
 def health():
-    return jsonify({"status": "healthy"}), 200
+    return {
+        "status": "UP",
+        "version": VERSION
+    }
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)
