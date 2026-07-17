@@ -1,54 +1,131 @@
 pipeline {
+
     agent any
 
     environment {
-        DOCKER_IMAGE = "chaitu197480/url-shortener"
-        DOCKER_TAG = "latest"
+
+        IMAGE_NAME = "chaitu197480/url-shortener"
+
+        IMAGE_TAG = "${BUILD_NUMBER}"
+
     }
 
     stages {
-        stage('Checkout') {
+
+        stage('Checkout Source') {
+
             steps {
-                echo 'Pulling code from GitHub...'
+
                 checkout scm
+
             }
+
+        }
+
+        stage('Install Dependencies') {
+
+            steps {
+
+                bat '''
+                python -m pip install --upgrade pip
+                pip install -r requirements.txt
+                '''
+
+            }
+
+        }
+
+        stage('Run Unit Tests') {
+
+            steps {
+
+                bat '''
+                pytest
+                '''
+
+            }
+
         }
 
         stage('Build Docker Image') {
+
             steps {
-                echo 'Building Docker image...'
-                bat 'docker build -t %DOCKER_IMAGE%:%DOCKER_TAG% .'
+
+                bat '''
+                docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
+                '''
+
             }
+
         }
 
-        stage('Push to Docker Hub') {
+        stage('Docker Login') {
+
             steps {
-                echo 'Pushing to Docker Hub...'
+
                 withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    bat 'docker login -u %DOCKER_USER% -p %DOCKER_PASS%'
-                    bat 'docker push %DOCKER_IMAGE%:%DOCKER_TAG%'
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS')]) {
+
+                    bat '''
+                    echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin
+                    '''
+
                 }
+
             }
+
         }
 
-        stage('Deploy to Kubernetes') {
+        stage('Push Docker Image') {
+
             steps {
-                echo 'Deploying to Kubernetes...'
-                bat 'kubectl apply -f k8s/'
+
+                bat '''
+                docker push %IMAGE_NAME%:%IMAGE_TAG%
+                '''
+
             }
+
         }
+
+        stage('Deploy using Helm') {
+
+            steps {
+
+                bat """
+                helm upgrade --install url-shortener helm/url-shortener ^
+                --set image.repository=%IMAGE_NAME% ^
+                --set image.tag=%IMAGE_TAG%
+                """
+
+            }
+
+        }
+
     }
 
     post {
+
         success {
-            echo 'Pipeline completed successfully!'
+
+            echo "Pipeline completed successfully."
+
         }
+
         failure {
-            echo 'Pipeline failed — check logs!'
+
+            echo "Pipeline failed."
+
         }
+
+        always {
+
+            cleanWs()
+
+        }
+
     }
+
 }
